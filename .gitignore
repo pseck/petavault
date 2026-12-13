@@ -1,0 +1,18 @@
+# Compiled binaries
+/bin/
+/petavault
+
+# Local runtime pools, volumes, and generated deployment bundles (may contain keys)
+/vault-1pb/
+/deploy-1pb/
+petavault.json
+*.wal
+*.snapshot.json
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

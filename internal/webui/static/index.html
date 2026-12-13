@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetaVault — Software-Defined 1 PB Cloud Storage</title>
+  <meta name="description" content="Software-defined 1,000,000 GB (1 PB) cloud storage with Reed-Solomon erasure coding, deduplication, AES-256-GCM encryption, S3 API, and Web Drive." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314181f'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='13' fill='%23ffffff'%3EPV%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">PV</div>
+        <div class="brand-text">
+          <div class="brand-name">PetaVault</div>
+          <div class="brand-sub" id="sidebar-pool-name">1 PB Software Pool</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="drive" id="nav-drive">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+          <span>Cloud Drive</span>
+        </button>
+        <button class="nav-item" data-view="pool" id="nav-pool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/></svg>
+          <span>Storage Pool &amp; RS</span>
+        </button>
+        <button class="nav-item" data-view="planner" id="nav-planner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19h16M6 16V9m6 7V5m6 11v-4"/></svg>
+          <span>1 PB Planner</span>
+        </button>
+        <button class="nav-item" data-view="s3" id="nav-s3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3m8-6l3 3-3 3M13 6l-2 12"/></svg>
+          <span>S3 API &amp; Shares</span>
+        </button>
+        <button class="nav-item" data-view="activity" id="nav-activity">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
+          <span>Activity Log</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-capacity">
+        <div class="cap-header">
+          <span>Pool Capacity</span>
+          <span class="status-dot" id="sidebar-health-dot"></span>
+        </div>
+        <div class="cap-value" id="sidebar-cap-target">1,000,000 GB</div>
+        <div class="cap-bar-track">
+          <div class="cap-bar-fill" id="sidebar-cap-bar" style="width: 1%;"></div>
+        </div>
+        <div class="cap-meta">
+          <span id="sidebar-logical-used">0 B logical</span>
+          <span id="sidebar-rs-badge" class="mono">RS 8+2</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Cloud Drive</h1>
+          <span class="health-badge healthy" id="topbar-health">Healthy</span>
+        </div>
+        <div class="topbar-right">
+          <div class="stat-pill">
+            <span class="stat-pill-label">Volumes</span>
+            <span class="stat-pill-val mono" id="top-volumes">10/10</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-pill-label">Dedup</span>
+            <span class="stat-pill-val mono" id="top-dedup">1.00x</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-pill-label">Compression</span>
+            <span class="stat-pill-val mono" id="top-comp">1.00x</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh" title="Refresh pool state">Refresh</button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: CLOUD DRIVE -->
+      <section class="view active" id="view-drive">
+        <div class="drive-toolbar">
+          <div class="bucket-bar">
+            <div class="bucket-list" id="bucket-list"></div>
+            <button class="btn btn-secondary btn-sm" id="btn-new-bucket">+ Bucket</button>
+          </div>
+          <div class="drive-actions">
+            <input type="search" id="drive-search" class="input input-sm" placeholder="Filter files..." aria-label="Filter files" />
+            <button class="btn btn-secondary btn-sm" id="btn-new-folder">+ Folder</button>
+            <label class="btn btn-primary btn-sm" for="file-input" id="btn-upload-label">Upload Files</label>
+            <input type="file" id="file-input" multiple hidden />
+          </div>
+        </div>
+
+        <div class="breadcrumb-bar" id="drive-breadcrumbs"></div>
+
+        <div class="dropzone" id="drive-dropzone">
+          <div class="dropzone-inner">
+            <span class="dropzone-title">Drop files here to stripe across the 1 PB software pool</span>
+            <span class="dropzone-sub">Automatically chunked, deduplicated (SHA-256), compressed, AES-256-GCM encrypted, and Reed-Solomon erasure-coded.</span>
+          </div>
+          <div class="upload-progress hidden" id="upload-progress">
+            <div class="upload-progress-text" id="upload-progress-text">Uploading...</div>
+            <div class="cap-bar-track"><div class="cap-bar-fill" id="upload-progress-bar" style="width: 0%;"></div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data-table" id="files-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Size</th>
+                  <th>Chunks</th>
+                  <th>Type</th>
+                  <th>Modified</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="files-tbody">
+                <tr><td colspan="6" class="empty-cell">Loading files...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: STORAGE POOL & ERASURE CODING -->
+      <section class="view" id="view-pool">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Target Usable Capacity</div>
+            <div class="kpi-value mono" id="kpi-usable">1,000,000 GB</div>
+            <div class="kpi-sub" id="kpi-raw">1,250,000 GB raw pool quota</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Logical Data Stored</div>
+            <div class="kpi-value mono" id="kpi-logical">0 B</div>
+            <div class="kpi-sub" id="kpi-objects">0 objects across 0 buckets</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Physical Shards on Disk</div>
+            <div class="kpi-value mono" id="kpi-physical">0 B</div>
+            <div class="kpi-sub" id="kpi-savings">Dedup + compression active</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Fault Tolerance</div>
+            <div class="kpi-value mono" id="kpi-fault">2 Drives</div>
+            <div class="kpi-sub" id="kpi-efficiency">RS 8+2 · 80.0% efficiency</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Reed-Solomon Stripe Layout &amp; Self-Healing</h2>
+              <p class="panel-desc">Simulate drive failures or silent bit-rot below, then scrub and self-heal in real time without losing access to any file.</p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-secondary" id="btn-add-volume">+ Add Volume</button>
+              <button class="btn btn-secondary" id="btn-scrub">Run Bit-Rot Scrub</button>
+              <button class="btn btn-primary" id="btn-heal">Self-Heal Pool</button>
+            </div>
+          </div>
+
+          <div class="stripe-viz" id="stripe-viz"></div>
+          <div class="ops-report hidden" id="ops-report"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Software-Defined Volumes</h2>
+              <p class="panel-desc">Each volume maps to a local directory, mounted disk, or network path with zero hardware RAID dependencies.</p>
+            </div>
+          </div>
+          <div class="volume-grid" id="volume-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: 1 PB ARCHITECTURE PLANNER -->
+      <section class="view" id="view-planner">
+        <div class="planner-layout">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>1 PB Capacity &amp; Topology Planner</h2>
+                <p class="panel-desc">Model raw storage, fault tolerance, RAM footprint, and generate production Linux provisioning scripts.</p>
+              </div>
+            </div>
+            <form id="planner-form" class="form-grid">
+              <div class="form-field">
+                <label for="plan-capacity">Target Usable Capacity (GB)</label>
+                <input type="number" id="plan-capacity" class="input" value="1000000" min="1000" step="10000" />
+                <div class="preset-chips">
+                  <button type="button" class="chip" data-cap="100000">100 TB</button>
+                  <button type="button" class="chip" data-cap="1000000">1 PB (1M GB)</button>
+                  <button type="button" class="chip" data-cap="2000000">2 PB</button>
+                  <button type="button" class="chip" data-cap="5000000">5 PB</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="plan-profile">Reed-Solomon Erasure Profile</label>
+                <select id="plan-profile" class="input">
+                  <option value="8:2" selected>Balanced — RS 8+2 (80% eff., 2 failures)</option>
+                  <option value="16:4">Ultra-Density — RS 16+4 (80% eff., 4 failures)</option>
+                  <option value="12:4">Enterprise — RS 12+4 (75% eff., 4 failures)</option>
+                  <option value="8:4">High-Durability — RS 8+4 (66.7% eff., 4 failures)</option>
+                  <option value="4:2">Compact — RS 4+2 (66.7% eff., 2 failures)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="plan-drive">Drive / Volume Size (GB, 0 = software virtual)</label>
+                <input type="number" id="plan-drive" class="input" value="0" min="0" step="2000" />
+              </div>
+              <div class="form-field">
+                <label for="plan-chunk">Chunk Size (MiB)</label>
+                <select id="plan-chunk" class="input">
+                  <option value="4" selected>4 MiB (Balanced)</option>
+                  <option value="16">16 MiB (High Throughput / Lower RAM)</option>
+                  <option value="64">64 MiB (Petabyte Archive / Minimal RAM)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="plan-dedup">Expected Deduplication Ratio</label>
+                <input type="number" id="plan-dedup" class="input" value="1.35" min="1" max="20" step="0.05" />
+              </div>
+              <div class="form-field">
+                <label for="plan-comp">Expected Compression Ratio</label>
+                <input type="number" id="plan-comp" class="input" value="1.25" min="1" max="10" step="0.05" />
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btn-run-plan">Recalculate Plan</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Calculated Architecture</h2>
+            </div>
+            <div class="plan-metrics" id="plan-metrics"></div>
+            <ul class="plan-notes" id="plan-notes"></ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Generated Deployment Artifacts</h2>
+              <p class="panel-desc">Ready-to-run Linux provisioning script, systemd unit, and Docker Compose config for your 1 PB plan.</p>
+            </div>
+            <div class="panel-actions">
+              <div class="tab-group" id="artifact-tabs">
+                <button class="tab-btn active" data-tab="script">provision-volumes.sh</button>
+                <button class="tab-btn" data-tab="systemd">petavault.service</button>
+                <button class="tab-btn" data-tab="compose">docker-compose.yml</button>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-copy-artifact">Copy</button>
+              <button class="btn btn-primary btn-sm" id="btn-download-artifact">Download</button>
+            </div>
+          </div>
+          <pre class="code-block mono" id="artifact-code">Loading plan...</pre>
+        </div>
+      </section>
+
+      <!-- VIEW 4: S3 API & SHARES -->
+      <section class="view" id="view-s3">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>S3-Compatible Object Storage Endpoint</h2>
+              <p class="panel-desc">Connect AWS CLI, rclone, MinIO mc, Python boto3, or any S3-compatible backup tool directly to PetaVault.</p>
+            </div>
+          </div>
+          <div class="cred-grid">
+            <div class="cred-item">
+              <span class="cred-label">S3 Endpoint URL</span>
+              <div class="cred-val-row">
+                <code id="s3-endpoint-val" class="mono">http://localhost:9000</code>
+                <button class="btn btn-secondary btn-xs" data-copy="s3-endpoint-val">Copy</button>
+              </div>
+            </div>
+            <div class="cred-item">
+              <span class="cred-label">Access Key ID</span>
+              <div class="cred-val-row">
+                <code id="s3-ak-val" class="mono">—</code>
+                <button class="btn btn-secondary btn-xs" data-copy="s3-ak-val">Copy</button>
+              </div>
+            </div>
+            <div class="cred-item">
+              <span class="cred-label">Secret Access Key</span>
+              <div class="cred-val-row">
+                <code id="s3-sk-val" class="mono">—</code>
+                <button class="btn btn-secondary btn-xs" data-copy="s3-sk-val">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="snippet-grid">
+            <div class="snippet-card">
+              <div class="snippet-title">AWS CLI</div>
+              <pre class="code-block mono" id="snippet-aws"></pre>
+            </div>
+            <div class="snippet-card">
+              <div class="snippet-title">Python (boto3)</div>
+              <pre class="code-block mono" id="snippet-boto"></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Active Public Share Links</h2>
+              <p class="panel-desc">Expiring direct download URLs created from Cloud Drive.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Object</th>
+                  <th>Share URL</th>
+                  <th>Downloads</th>
+                  <th>Expires</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="shares-tbody">
+                <tr><td colspan="5" class="empty-cell">No active share links.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: ACTIVITY LOG -->
+      <section class="view" id="view-activity">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Storage Operations &amp; Integrity Audit Log</h2>
+              <p class="panel-desc">Persisted in the crash-safe Write-Ahead Log (WAL).</p>
+            </div>
+          </div>
+          <div class="event-list" id="event-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- File Preview Modal -->
+  <div class="modal-backdrop hidden" id="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="preview-title">File Preview</h3>
+        <div class="modal-actions">
+          <a id="preview-download" class="btn btn-primary btn-sm" download>Download</a>
+          <button class="btn btn-secondary btn-sm" id="btn-close-preview">Close</button>
+        </div>
+      </div>
+      <div class="modal-body" id="preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
